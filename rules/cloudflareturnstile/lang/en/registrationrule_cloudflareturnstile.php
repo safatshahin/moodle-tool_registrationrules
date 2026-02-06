@@ -36,4 +36,9 @@ $string['privacy:metadata:summary'] = 'Coudflare Turnstile evaluates various inf
 $string['registrationrule:instance:name'] = 'Cloudflare Turnstile';
 $string['secret'] = 'Secret';
 $string['settingsrequired'] = '<p>If you choose to use Cloudflare Turnstile, you will first need to generate a Site Key and Secret.</p> You can generate these by logging into the Cloudflare dashboard and clicking "Turnstile", more information can be found in the <a href="https://developers.cloudflare.com/turnstile/get-started/">Cloudflare Turnstile documentation</a>.';
+$string['scope'] = 'Apply to';
+$string['scope:both'] = 'Signup and forum post forms';
+$string['scope:forum'] = 'Forum post form only';
+$string['scope:signup'] = 'Signup form only';
+$string['scope_help'] = 'Choose where this Turnstile rule should be enforced.';
 $string['sitekey'] = 'Site Key';

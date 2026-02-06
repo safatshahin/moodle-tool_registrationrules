@@ -37,6 +37,7 @@ use pix_icon;
 use renderable;
 use renderer_base;
 use stdClass;
+use tool_registrationrules\local\rule\context_applicable;
 use tool_registrationrules\local\rule\extend_forgot_password_form;
 use tool_registrationrules\local\rule\instance_json;
 use tool_registrationrules\plugininfo\registrationrule;
@@ -302,7 +303,7 @@ class rule_instances_controller implements renderable, \templatable {
      *
      * @return rule\rule_interface[]
      */
-    public function get_active_rule_instances(): array {
+    public function get_active_rule_instances(?string $context = null): array {
         $activeinstances = [];
         foreach ($this->get_rule_instances() as $instance) {
             // If either the plugin or instance is disabled then exclude it.
@@ -314,6 +315,11 @@ class rule_instances_controller implements renderable, \templatable {
             // requierd configuration options have been satisfied.
             if (is_subclass_of($instance, 'tool_registrationrules\local\rule\plugin_configurable')) {
                 if (!$instance::is_plugin_configured()) {
+                    continue;
+                }
+            }
+            if ($context !== null && $instance instanceof context_applicable) {
+                if (!$instance->applies_to_context($context)) {
                     continue;
                 }
             }

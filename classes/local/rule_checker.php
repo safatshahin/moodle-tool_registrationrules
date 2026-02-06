@@ -21,6 +21,7 @@ use dml_exception;
 use MoodleQuickForm;
 use stdClass;
 use tool_registrationrules\local\logger\logger;
+use tool_registrationrules\local\rule\extend_forum_post_form;
 use tool_registrationrules\local\rule\extend_forgot_password_form;
 use tool_registrationrules\local\rule\extend_signup_form;
 use tool_registrationrules\local\rule\post_data_check;
@@ -72,6 +73,9 @@ class rule_checker {
      */
     private bool $checked = false;
 
+    /** @var string Context key for this rule checker instance. */
+    private string $context;
+
     /**
      * Get singleton rule checker instance (given the specified type).
      *
@@ -80,7 +84,7 @@ class rule_checker {
      */
     public static function get_instance(string $type): rule_checker {
         if (!isset(self::$instances[$type])) {
-            self::$instances[$type] = new rule_checker();
+            self::$instances[$type] = new rule_checker($type);
         }
         return self::$instances[$type];
     }
@@ -90,12 +94,13 @@ class rule_checker {
      *
      * @throws dml_exception
      */
-    private function __construct() {
+    private function __construct(string $context) {
         $this->clear();
+        $this->context = $context;
         $this->adminconfig = $this->get_admin_config();
         $this->logger = new logger();
         // Only process active rules...
-        $this->rules = (rule_instances_controller::get_instance())->get_active_rule_instances();
+        $this->rules = (rule_instances_controller::get_instance())->get_active_rule_instances($this->get_scope_context());
     }
 
     /**
@@ -107,6 +112,19 @@ class rule_checker {
         $this->rules = [];
         $this->results = [];
         $this->checked = false;
+    }
+
+    /**
+     * Get the scope context used for rule applicability checks.
+     *
+     * @return string
+     */
+    private function get_scope_context(): string {
+        if ($this->context === 'forgot_password_form') {
+            return 'signup_form';
+        }
+
+        return $this->context;
     }
 
     /**
@@ -195,6 +213,20 @@ class rule_checker {
     }
 
     /**
+     * Let configured rule instances extend the forum post form.
+     *
+     * @param MoodleQuickForm $mform
+     * @return void
+     */
+    public function extend_forum_post_form(MoodleQuickForm $mform): void {
+        foreach ($this->rules as $instance) {
+            if ($instance instanceof extend_forum_post_form) {
+                $instance->extend_form($mform);
+            }
+        }
+    }
+
+    /**
      * Let configured rule instances extend the forgot password form.
      *
      * @param MoodleQuickForm $mform
@@ -218,6 +250,22 @@ class rule_checker {
         foreach ($this->rules as $instance) {
             if ($instance instanceof extend_forgot_password_form && $instance->get_forgotpasswordenabled()) {
                 $this->results[] = $instance->validate_forgot_password_form($data);
+            }
+        }
+
+        $this->checked = true;
+    }
+
+    /**
+     * Run rule's checks to validate forum post data.
+     *
+     * @param array $data the data array from submitted form values.
+     * @return void
+     */
+    public function validate_forum_post_form(array $data): void {
+        foreach ($this->rules as $instance) {
+            if ($instance instanceof extend_forum_post_form && $instance instanceof post_data_check) {
+                $this->results[] = $instance->post_data_check($data);
             }
         }
 
