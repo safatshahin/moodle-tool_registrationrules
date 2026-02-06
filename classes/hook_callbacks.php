@@ -29,6 +29,21 @@ use tool_registrationrules\local\rule_checker;
  */
 class hook_callbacks {
     /**
+     * Check if the current user should bypass forum captcha rules.
+     *
+     * @return bool
+     */
+    private static function should_bypass_forum_rules(): bool {
+        global $PAGE;
+
+        if (empty($PAGE) || empty($PAGE->context)) {
+            return false;
+        }
+
+        return has_capability('mod/forum:postwithoutthrottling', $PAGE->context);
+    }
+
+    /**
      * Extend the forum post form using configured rule instances.
      *
      * @param after_post_form_definition $hook
@@ -38,6 +53,9 @@ class hook_callbacks {
      */
     public static function after_post_form_definition(after_post_form_definition $hook): void {
         if (!get_config('tool_registrationrules', 'enable')) {
+            return;
+        }
+        if (self::should_bypass_forum_rules()) {
             return;
         }
 
@@ -55,6 +73,9 @@ class hook_callbacks {
      */
     public static function post_form_validation(post_form_validation $hook): void {
         if (!get_config('tool_registrationrules', 'enable')) {
+            return;
+        }
+        if (self::should_bypass_forum_rules()) {
             return;
         }
 
