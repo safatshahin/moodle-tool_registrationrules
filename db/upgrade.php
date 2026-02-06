@@ -129,6 +129,25 @@ function xmldb_tool_registrationrules_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2025032101, 'tool', 'registrationrules');
     }
 
+    if ($oldversion < 2025050703) {
+        // Ensure Cloudflare Turnstile rule instances default to signup scope.
+        $records = $DB->get_records('tool_registrationrules', ['type' => 'cloudflareturnstile'], '', 'id, other');
+        foreach ($records as $record) {
+            $other = json_decode($record->other);
+            if ($other === null) {
+                $other = new stdClass();
+            }
+            if (!isset($other->scope)) {
+                $other->scope = 'signup';
+                $record->other = json_encode($other);
+                $DB->update_record('tool_registrationrules', $record);
+            }
+        }
+
+        // Registrationrules savepoint reached.
+        upgrade_plugin_savepoint(true, 2025050703, 'tool', 'registrationrules');
+    }
+
     // Apparently we must always return true here, or we get an "unkown error" dusing upgrade.
     // See https://moodledev.io/docs/guides/upgrade#dbupgradephp for info.
     return true;

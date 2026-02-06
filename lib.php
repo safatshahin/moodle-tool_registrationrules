@@ -132,6 +132,53 @@ function tool_registrationrules_validate_extend_signup_form($data): array {
 }
 
 /**
+ * Allow rules to extend the forum post form.
+ *
+ * @param MoodleQuickForm $mform
+ * @return void
+ * @throws coding_exception
+ * @throws dml_exception
+ */
+function tool_registrationrules_extend_forum_post_form($mform): void {
+    // Plugin not enabled.
+    if (!get_config('tool_registrationrules', 'enable')) {
+        return;
+    }
+
+    $rulechecker = rule_checker::get_instance('forum_post_form');
+    $rulechecker->add_error_field($mform);
+    $rulechecker->extend_forum_post_form($mform);
+}
+
+/**
+ * Inject our own rule instance based validation into the forum post form.
+ *
+ * @param array $data
+ * @return string[]
+ * @throws coding_exception
+ */
+function tool_registrationrules_validate_forum_post_form($data): array {
+    // Plugin not enabled.
+    if (!get_config('tool_registrationrules', 'enable')) {
+        return [];
+    }
+
+    $rulechecker = rule_checker::get_instance('forum_post_form');
+    $rulechecker->validate_forum_post_form($data);
+
+    if ($rulechecker->is_registration_allowed()) {
+        return [];
+    }
+
+    // The loggingonly setting has been enabled so do not block posting.
+    if (get_config('tool_registrationrules', 'loggingonly')) {
+        return [];
+    }
+
+    return $rulechecker->get_all_messages();
+}
+
+/**
  * Allow rules to extend the forgot password form.
  *
  * @param MoodleQuickForm $mform

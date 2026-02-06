@@ -19,11 +19,15 @@ namespace registrationrule_cloudflareturnstile;
 use coding_exception;
 use curl;
 use MoodleQuickForm;
+use stdClass;
 use tool_registrationrules\local\logger\log_info;
 use tool_registrationrules\local\rule\captcha_rule;
+use tool_registrationrules\local\rule\context_applicable;
+use tool_registrationrules\local\rule\extend_forum_post_form;
 use tool_registrationrules\local\rule\extend_forgot_password_form;
 use tool_registrationrules\local\rule\extend_signup_form;
 use tool_registrationrules\local\rule\forgot_password_trait;
+use tool_registrationrules\local\rule\instance_configurable;
 use tool_registrationrules\local\rule\plugin_configurable;
 use tool_registrationrules\local\rule\post_data_check;
 use tool_registrationrules\local\rule_check_result;
@@ -43,9 +47,92 @@ use tool_registrationrules\local\rule\rule_trait;
  * @author    Dale Davies <dale.davies@catalyst-eu.net>
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
-class rule implements rule_interface, extend_signup_form, plugin_configurable, post_data_check,
-        captcha_rule, extend_forgot_password_form {
+class rule implements rule_interface, extend_signup_form, extend_forum_post_form, plugin_configurable, post_data_check,
+        captcha_rule, extend_forgot_password_form, instance_configurable, context_applicable {
     use rule_trait, forgot_password_trait;
+
+    /** @var string Applies to signup form only. */
+    public const SCOPE_SIGNUP = 'signup';
+
+    /** @var string Applies to forum post form only. */
+    public const SCOPE_FORUM = 'forum';
+
+    /** @var string Applies to both signup and forum post forms. */
+    public const SCOPE_BOTH = 'both';
+
+    /** @var stdClass rule plugin instance config. */
+    protected stdClass $instanceconfig;
+
+    /**
+     * Set rule instance config object.
+     *
+     * @param stdClass $instanceconfig
+     * @return void
+     */
+    public function set_instance_config(stdClass $instanceconfig): void {
+        $this->instanceconfig = $instanceconfig;
+    }
+
+    /**
+     * Get rule instance config object.
+     *
+     * @return stdClass
+     */
+    public function get_instance_config(): stdClass {
+        return $this->instanceconfig;
+    }
+
+    /**
+     * Return an array of settings fields names used to extend the instance
+     * settings form via extend_settings_form().
+     *
+     * @return array
+     */
+    public static function get_instance_settings_fields(): array {
+        return [
+            'scope',
+        ];
+    }
+
+    /**
+     * Inject rule type specific settings into basic rule settings form if the type needs additional configuration.
+     *
+     * @param MoodleQuickForm $mform
+     * @return void
+     */
+    public static function extend_settings_form(MoodleQuickForm $mform): void {
+        $mform->addElement(
+            'select',
+            'scope',
+            get_string('scope', 'registrationrule_cloudflareturnstile'),
+            [
+                self::SCOPE_SIGNUP => get_string('scope:signup', 'registrationrule_cloudflareturnstile'),
+                self::SCOPE_FORUM => get_string('scope:forum', 'registrationrule_cloudflareturnstile'),
+                self::SCOPE_BOTH => get_string('scope:both', 'registrationrule_cloudflareturnstile'),
+            ]
+        );
+        $mform->setDefault('scope', self::SCOPE_SIGNUP);
+        $mform->addHelpButton('scope', 'scope', 'registrationrule_cloudflareturnstile');
+    }
+
+    /**
+     * Determine if the rule applies to the given context.
+     *
+     * @param string $context
+     * @return bool
+     */
+    public function applies_to_context(string $context): bool {
+        $scope = $this->instanceconfig->scope ?? self::SCOPE_SIGNUP;
+        if ($scope === self::SCOPE_BOTH) {
+            return in_array($context, ['signup_form', 'forum_post_form'], true);
+        }
+
+        if ($scope === self::SCOPE_FORUM) {
+            return $context === 'forum_post_form';
+        }
+
+        return $context === 'signup_form';
+    }
 
     /**
      * Inject additional fields into the signup form for usage by the rule instance after submission.
@@ -59,7 +146,22 @@ class rule implements rule_interface, extend_signup_form, plugin_configurable, p
             return;
         }
 
+        $html = $this->build_turnstile_html();
+        $mform->addElement('hidden', 'cf-turnstile-response', '');
+        $mform->setType('cf-turnstile-response', PARAM_TEXT);
+        $mform->addElement('html', $html);
+    }
+
+    /**
+     * Build the Turnstile HTML snippet.
+     *
+     * @return string
+     */
+    private function build_turnstile_html(): string {
         $sitekey = get_config('registrationrule_cloudflareturnstile', 'cf_sitekey');
+        if (!$sitekey) {
+            return '';
+        }
 
         // This is the basic JS for turnstile.
         $html = '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>';
@@ -67,9 +169,8 @@ class rule implements rule_interface, extend_signup_form, plugin_configurable, p
         // But we also need to add the HTML for the result.
         $sitekey = htmlspecialchars($sitekey, ENT_COMPAT);
         $html .= '<div class="cf-turnstile" data-sitekey="' . $sitekey . '"></div>';
-        $mform->addElement('hidden', 'cf-turnstile-response', '');
-        $mform->setType('cf-turnstile-response', PARAM_TEXT);
-        $mform->addElement('html', $html);
+
+        return $html;
     }
 
     /**
